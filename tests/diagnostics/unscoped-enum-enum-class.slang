@@ -11,6 +11,7 @@ enum class Conflicting
     Value2,
 }
 //CHECK: conflicting enum scope declaration: 'enum class' cannot be combined with '[UnscopedEnum]'
+//CHECK: '[UnscopedEnum]' attribute
 
 // Only the `enum class` form is scoped, and must stay clean.
 enum class Scoped
