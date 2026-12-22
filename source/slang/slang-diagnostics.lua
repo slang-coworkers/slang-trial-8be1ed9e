@@ -2859,6 +2859,17 @@ warning(
     }
 )
 
+err(
+    "conflicting-enum-scope-declaration",
+    32007,
+    "conflicting enum scope declaration: 'enum class' cannot be combined with '[UnscopedEnum]'",
+    span {
+        loc = "classKeywordLoc",
+        message = "conflicting enum scope declaration: 'enum class' cannot be combined with '[UnscopedEnum]'",
+    },
+    span { loc = "attributeLoc", message = "'[UnscopedEnum]' attribute" }
+)
+
 -- 303xx: interfaces and associated types
 
 err(

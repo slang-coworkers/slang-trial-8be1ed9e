@@ -5188,27 +5188,36 @@ static void addSpecialGLSLModifiersBasedOnType(Parser* parser, Decl* decl, Modif
     }
 }
 
+// Find the attribute that makes an enum unscoped, in either form: a checked
+// `UnscopedEnumAttribute`, or the `UncheckedAttribute` the parser creates for
+// it (attributes aren't checked during parsing, so the name is matched as a
+// string).
+static Modifier* findUnscopedEnumAttribute(Modifiers& modifiers)
+{
+    for (auto mod : modifiers)
+    {
+        if (as<UnscopedEnumAttribute>(mod))
+        {
+            return mod;
+        }
+        else if (auto uncheckedAttribute = as<UncheckedAttribute>(mod))
+        {
+            if (getText(uncheckedAttribute->keywordName) == "UnscopedEnum")
+            {
+                return uncheckedAttribute;
+            }
+        }
+    }
+    return nullptr;
+}
+
 static EnumDecl* isUnscopedEnum(Decl* decl)
 {
     EnumDecl* enumDecl = as<EnumDecl>(decl);
     if (!enumDecl)
         return nullptr;
-    for (auto mod : enumDecl->modifiers)
-    {
-        if (as<UnscopedEnumAttribute>(mod))
-        {
-            return enumDecl;
-        }
-        else if (auto uncheckedAttribute = as<UncheckedAttribute>(mod))
-        {
-            // We have to perform an ugly string comparison here, because the attributes
-            // haven't been checked during parsing.
-            if (getText(uncheckedAttribute->keywordName) == "UnscopedEnum")
-            {
-                return enumDecl;
-            }
-        }
-    }
+    if (findUnscopedEnumAttribute(enumDecl->modifiers))
+        return enumDecl;
     return nullptr;
 }
 
@@ -5950,7 +5959,21 @@ static Decl* parseEnumDecl(Parser* parser)
     // TODO: diagnose this with a warning some day, and move
     // toward deprecating it.
     //
-    bool isEnumClass = AdvanceIf(parser, "class");
+    Token classKeywordToken;
+    bool isEnumClass = AdvanceIf(parser, "class", &classKeywordToken);
+    if (isEnumClass && parser->pendingModifiers)
+    {
+        // `pendingModifiers` is the enum's own list on the `ParseDeclWithModifiers`
+        // dispatch path. An enum parsed as a type specifier inside an expression can
+        // instead see the enclosing declaration's list, but an `[UnscopedEnum]` there
+        // is already invalid, so any match can be diagnosed.
+        if (auto attribute = findUnscopedEnumAttribute(*parser->pendingModifiers))
+        {
+            parser->sink->diagnose(Diagnostics::ConflictingEnumScopeDeclaration{
+                .classKeywordLoc = classKeywordToken.loc,
+                .attributeLoc = attribute->loc});
+        }
+    }
     bool isUnscoped = false;
 
     if (!isEnumClass)
